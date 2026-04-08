@@ -123,7 +123,7 @@ function update(delta) {
   obstacles = obstacles.filter((ob) => ob.x + ob.w > -10);
 
   for (const ob of obstacles) {
-    if (isColliding(player, ob)) {
+    if (isColliding(player, getObstacleHitbox(ob))) {
       onLose();
       break;
     }
@@ -320,6 +320,21 @@ function createObstacleByType(type, groundY) {
   const w = randomRange(34, 48);
   const h = randomRange(72, 94);
   return { type: "umbrella", x, y: groundY - h, w, h, passed: false };
+}
+
+function getObstacleHitbox(ob) {
+  if (ob.type === "seagull") {
+    const hitboxW = ob.w * 0.68;
+    const hitboxH = ob.h * 0.42;
+    return {
+      x: ob.x + (ob.w - hitboxW) / 2,
+      y: ob.y + ob.h * 0.34,
+      w: hitboxW,
+      h: hitboxH
+    };
+  }
+
+  return ob;
 }
 
 function drawObstacle(ob) {
