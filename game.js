@@ -37,6 +37,7 @@ let lastTime = performance.now();
 let spawnTimer = 0;
 let nextSpawnAt = randomRange(WORLD.obstacleSpawnEveryMs[0], WORLD.obstacleSpawnEveryMs[1]);
 let lastObstacleType = null;
+let survivalTimeSec = 0;
 
 bestEl.textContent = `Best: ${best}`;
 statusEl.textContent = "Press Space to start";
@@ -61,6 +62,7 @@ function resetGameState() {
   spawnTimer = 0;
   nextSpawnAt = getNextSpawnDelayMs();
   lastObstacleType = null;
+  survivalTimeSec = 0;
   updateScore();
 }
 
@@ -89,6 +91,7 @@ function update(delta) {
   if (!gameRunning) return;
 
   speed += WORLD.speedIncreasePerSecond * delta;
+  survivalTimeSec += delta;
 
   player.velocityY += WORLD.gravity * delta;
   player.y += player.velocityY * delta;
@@ -229,11 +232,11 @@ function spawnObstacle() {
 }
 
 function getNextSpawnDelayMs() {
-  if (score < 15) {
+  if (survivalTimeSec < 10) {
     return randomRange(WORLD.obstacleSpawnEveryMs[0], WORLD.obstacleSpawnEveryMs[1]);
   }
 
-  const tier = Math.floor(score / 15);
+  const tier = Math.floor(survivalTimeSec / 10);
   const tierMin = 500 - (tier - 1) * 50;
   const tierMax = 1100 - (tier - 1) * 100;
 
