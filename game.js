@@ -4,6 +4,8 @@ const ctx = canvas.getContext("2d");
 const scoreEl = document.getElementById("score");
 const bestEl = document.getElementById("best");
 const statusEl = document.getElementById("status");
+const SCORE_MODE_KEY = "runnerScoreMode";
+const SCORE_MODE_VALUE = "obstacles_v1";
 
 const WORLD = {
   gravity: 1900,
@@ -24,16 +26,17 @@ const player = {
 };
 
 let obstacles = [];
-let stars = [];
+let clouds = [];
 
 let gameRunning = false;
 let gameOver = false;
 let score = 0;
-let best = Number(localStorage.getItem("runnerBest") || 0);
+let best = getStoredBest();
 let speed = WORLD.speedStart;
 let lastTime = performance.now();
 let spawnTimer = 0;
 let nextSpawnAt = randomRange(WORLD.obstacleSpawnEveryMs[0], WORLD.obstacleSpawnEveryMs[1]);
+let lastObstacleType = null;
 
 bestEl.textContent = `Best: ${best}`;
 statusEl.textContent = "Press Space to start";
@@ -52,11 +55,12 @@ function resetGameState() {
   player.velocityY = 0;
   player.onGround = true;
   obstacles = [];
-  stars = makeStars();
+  clouds = makeClouds();
   score = 0;
   speed = WORLD.speedStart;
   spawnTimer = 0;
   nextSpawnAt = randomRange(WORLD.obstacleSpawnEveryMs[0], WORLD.obstacleSpawnEveryMs[1]);
+  lastObstacleType = null;
   updateScore();
 }
 
@@ -78,19 +82,13 @@ function onLose() {
   gameOver = true;
   gameRunning = false;
   statusEl.textContent = "Game over - press Space to restart";
-  if (score > best) {
-    best = Math.floor(score);
-    localStorage.setItem("runnerBest", String(best));
-    bestEl.textContent = `Best: ${best}`;
-  }
 }
 
 function update(delta) {
+  updateClouds(delta);
   if (!gameRunning) return;
 
   speed += WORLD.speedIncreasePerSecond * delta;
-  score += delta * 10;
-  updateScore();
 
   player.velocityY += WORLD.gravity * delta;
   player.y += player.velocityY * delta;
@@ -112,17 +110,14 @@ function update(delta) {
 
   obstacles.forEach((ob) => {
     ob.x -= speed * delta;
-  });
-  obstacles = obstacles.filter((ob) => ob.x + ob.w > -10);
-
-  stars.forEach((star) => {
-    star.x -= speed * 0.2 * delta;
-    if (star.x < -2) {
-      star.x = canvas.width + randomRange(0, 100);
-      star.y = randomRange(15, canvas.height * 0.6);
-      star.r = randomRange(1, 3);
+    if (!ob.passed && ob.x + ob.w < player.x) {
+      ob.passed = true;
+      score += 1;
+      updateScore();
+      updateBestIfNeeded();
     }
   });
+  obstacles = obstacles.filter((ob) => ob.x + ob.w > -10);
 
   for (const ob of obstacles) {
     if (isColliding(player, ob)) {
@@ -137,25 +132,72 @@ function draw() {
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
-  stars.forEach((s) => {
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-    ctx.fill();
-  });
+  // Clear sky.
+  ctx.fillStyle = "#87ceeb";
+  ctx.fillRect(0, 0, canvas.width, groundY);
 
-  ctx.fillStyle = "#395d29";
+  drawClouds();
+
+  // Sun.
+  ctx.fillStyle = "#ffd54f";
+  ctx.beginPath();
+  ctx.arc(canvas.width - 90, 80, 42, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ocean horizon.
+  const oceanY = groundY - 95;
+  ctx.fillStyle = "#1e88e5";
+  ctx.fillRect(0, oceanY, canvas.width, 95);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+  for (let i = 0; i < 7; i += 1) {
+    const y = oceanY + 10 + i * 12;
+    ctx.fillRect(0, y, canvas.width, 2);
+  }
+
+  // Sand ground.
+  ctx.fillStyle = "#e6c78f";
   ctx.fillRect(0, groundY, canvas.width, WORLD.groundHeight);
-  ctx.fillStyle = "#4f7d38";
-  ctx.fillRect(0, groundY, canvas.width, 10);
+  ctx.fillStyle = "#f2d7a6";
+  ctx.fillRect(0, groundY, canvas.width, 8);
 
-  ctx.fillStyle = "#ffd166";
-  ctx.fillRect(player.x, player.y, player.w, player.h);
+  drawBeachBall(player.x, player.y, player.w, player.h);
 
-  ctx.fillStyle = "#2c1e5a";
   obstacles.forEach((ob) => {
-    ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+    drawObstacle(ob);
   });
+}
+
+function drawBeachBall(x, y, w, h) {
+  const radius = Math.min(w, h) / 2;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.clip();
+
+  const stripeColors = ["#ff595e", "#ffca3a", "#8ac926", "#1982c4"];
+  const stripeWidth = (radius * 2) / stripeColors.length;
+  for (let i = 0; i < stripeColors.length; i += 1) {
+    ctx.fillStyle = stripeColors[i];
+    ctx.fillRect(-radius + i * stripeWidth, -radius, stripeWidth, radius * 2);
+  }
+
+  ctx.restore();
+
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+  ctx.beginPath();
+  ctx.arc(cx - radius * 0.35, cy - radius * 0.35, radius * 0.2, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function gameLoop(now) {
@@ -171,32 +213,168 @@ function updateScore() {
   scoreEl.textContent = `Score: ${Math.floor(score)}`;
 }
 
-function spawnObstacle() {
-  const groundY = canvas.height - WORLD.groundHeight;
-  const height = randomRange(30, 85);
-  const width = randomRange(24, 40);
-  obstacles.push({
-    x: canvas.width + randomRange(0, 50),
-    y: groundY - height,
-    w: width,
-    h: height
-  });
+function updateBestIfNeeded() {
+  if (score > best) {
+    best = score;
+    localStorage.setItem("runnerBest", String(best));
+    bestEl.textContent = `Best: ${best}`;
+  }
 }
 
-function makeStars() {
+function spawnObstacle() {
+  const groundY = canvas.height - WORLD.groundHeight;
+  const type = pickNextObstacleType();
+  const obstacle = createObstacleByType(type, groundY);
+  obstacles.push(obstacle);
+}
+
+function makeClouds() {
   const list = [];
-  for (let i = 0; i < 70; i += 1) {
+  for (let i = 0; i < 6; i += 1) {
     list.push({
       x: randomRange(0, canvas.width),
-      y: randomRange(15, canvas.height * 0.6),
-      r: randomRange(1, 3)
+      y: randomRange(25, 140),
+      w: randomRange(70, 130),
+      h: randomRange(28, 44),
+      speedMultiplier: randomRange(0.14, 0.24)
     });
   }
   return list;
 }
 
+function updateClouds(delta) {
+  clouds.forEach((cloud) => {
+    cloud.x -= speed * cloud.speedMultiplier * delta;
+    if (cloud.x + cloud.w < -20) {
+      cloud.x = canvas.width + randomRange(10, 100);
+      cloud.y = randomRange(25, 140);
+      cloud.w = randomRange(70, 130);
+      cloud.h = randomRange(28, 44);
+      cloud.speedMultiplier = randomRange(0.14, 0.24);
+    }
+  });
+}
+
+function drawClouds() {
+  clouds.forEach((cloud) => {
+    drawCloud(cloud.x, cloud.y, cloud.w, cloud.h);
+  });
+}
+
+function drawCloud(x, y, w, h) {
+  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.beginPath();
+  ctx.arc(x + w * 0.2, y + h * 0.6, h * 0.35, Math.PI, 0);
+  ctx.arc(x + w * 0.45, y + h * 0.45, h * 0.45, Math.PI, 0);
+  ctx.arc(x + w * 0.72, y + h * 0.58, h * 0.33, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function randomRange(min, max) {
   return Math.random() * (max - min) + min;
+}
+
+function pickNextObstacleType() {
+  const types = ["chair", "seagull", "umbrella"];
+  const eligibleTypes = lastObstacleType ? types.filter((t) => t !== lastObstacleType) : types;
+  const next = eligibleTypes[Math.floor(randomRange(0, eligibleTypes.length))];
+  lastObstacleType = next;
+  return next;
+}
+
+function createObstacleByType(type, groundY) {
+  const x = canvas.width + randomRange(0, 50);
+  if (type === "chair") {
+    const w = randomRange(45, 62);
+    const h = randomRange(46, 58);
+    return { type, x, y: groundY - h, w, h, passed: false };
+  }
+
+  if (type === "seagull") {
+    const w = randomRange(54, 70);
+    const h = randomRange(26, 34);
+    const minY = groundY - player.h - 90;
+    const maxY = groundY - player.h - 25;
+    return { type, x, y: randomRange(minY, maxY), w, h, passed: false };
+  }
+
+  const w = randomRange(34, 48);
+  const h = randomRange(72, 94);
+  return { type: "umbrella", x, y: groundY - h, w, h, passed: false };
+}
+
+function drawObstacle(ob) {
+  if (ob.type === "chair") {
+    drawBeachChair(ob.x, ob.y, ob.w, ob.h);
+    return;
+  }
+  if (ob.type === "seagull") {
+    drawSeagull(ob.x, ob.y, ob.w, ob.h);
+    return;
+  }
+  drawUmbrella(ob.x, ob.y, ob.w, ob.h);
+}
+
+function drawBeachChair(x, y, w, h) {
+  ctx.fillStyle = "#d7b899";
+  ctx.fillRect(x, y + h * 0.2, w * 0.12, h * 0.8);
+  ctx.fillRect(x + w * 0.78, y + h * 0.2, w * 0.12, h * 0.8);
+
+  ctx.fillStyle = "#ff8fab";
+  ctx.fillRect(x + w * 0.14, y + h * 0.22, w * 0.64, h * 0.22);
+  ctx.fillStyle = "#ffc2d1";
+  ctx.fillRect(x + w * 0.14, y + h * 0.5, w * 0.64, h * 0.22);
+}
+
+function drawSeagull(x, y, w, h) {
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x, y + h * 0.7);
+  ctx.quadraticCurveTo(x + w * 0.24, y + h * 0.2, x + w * 0.5, y + h * 0.7);
+  ctx.quadraticCurveTo(x + w * 0.76, y + h * 0.2, x + w, y + h * 0.7);
+  ctx.stroke();
+}
+
+function drawUmbrella(x, y, w, h) {
+  const canopyH = h * 0.45;
+  ctx.fillStyle = "#ff595e";
+  ctx.beginPath();
+  ctx.moveTo(x, y + canopyH);
+  ctx.quadraticCurveTo(x + w * 0.5, y - canopyH * 0.5, x + w, y + canopyH);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = "#ffe066";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.25, y + canopyH * 0.15);
+  ctx.lineTo(x + w * 0.25, y + canopyH * 0.88);
+  ctx.moveTo(x + w * 0.5, y + canopyH * 0.1);
+  ctx.lineTo(x + w * 0.5, y + canopyH * 0.9);
+  ctx.moveTo(x + w * 0.75, y + canopyH * 0.15);
+  ctx.lineTo(x + w * 0.75, y + canopyH * 0.88);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#8d6e63";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.5, y + canopyH);
+  ctx.lineTo(x + w * 0.5, y + h);
+  ctx.stroke();
+}
+
+function getStoredBest() {
+  const scoreMode = localStorage.getItem(SCORE_MODE_KEY);
+  if (scoreMode !== SCORE_MODE_VALUE) {
+    localStorage.setItem(SCORE_MODE_KEY, SCORE_MODE_VALUE);
+    localStorage.setItem("runnerBest", "0");
+    return 0;
+  }
+
+  const value = Number(localStorage.getItem("runnerBest") || 0);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
 }
 
 function isColliding(a, b) {
