@@ -1,0 +1,48 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #10131a;
+  color: #f7f7f7;
+}
+
+.container {
+  width: min(960px, 95vw);
+  text-align: center;
+}
+
+h1 {
+  margin-bottom: 0.25rem;
+}
+
+.instructions {
+  margin-top: 0;
+  color: #b8c4ff;
+}
+
+#gameCanvas {
+  width: 100%;
+  max-width: 900px;
+  border: 2px solid #2f3c5c;
+  background: linear-gradient(#1a2240 0%, #3f73b5 65%, #7ec0ee 100%);
+  border-radius: 8px;
+}
+
+.hud {
+  margin-top: 0.75rem;
+  display: flex;
+  justify-content: center;
+  gap: 1.25rem;
+  font-size: 1.05rem;
+}
+
+#status {
+  min-height: 1.5rem;
+  color: #ffd966;
+}
