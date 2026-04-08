@@ -215,7 +215,5 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-canvas.addEventListener("pointerdown", jump);
-
 resetGameState();
 requestAnimationFrame(gameLoop);
