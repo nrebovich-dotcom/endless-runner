@@ -334,6 +334,17 @@ function getObstacleHitbox(ob) {
     };
   }
 
+  if (ob.type === "umbrella") {
+    const hitboxW = ob.w * 0.62;
+    const hitboxH = ob.h * 0.84;
+    return {
+      x: ob.x + (ob.w - hitboxW) / 2,
+      y: ob.y + ob.h * 0.12,
+      w: hitboxW,
+      h: hitboxH
+    };
+  }
+
   return ob;
 }
 
