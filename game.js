@@ -59,7 +59,7 @@ function resetGameState() {
   score = 0;
   speed = WORLD.speedStart;
   spawnTimer = 0;
-  nextSpawnAt = randomRange(WORLD.obstacleSpawnEveryMs[0], WORLD.obstacleSpawnEveryMs[1]);
+  nextSpawnAt = getNextSpawnDelayMs();
   lastObstacleType = null;
   updateScore();
 }
@@ -105,7 +105,7 @@ function update(delta) {
   if (spawnTimer >= nextSpawnAt) {
     spawnObstacle();
     spawnTimer = 0;
-    nextSpawnAt = randomRange(WORLD.obstacleSpawnEveryMs[0], WORLD.obstacleSpawnEveryMs[1]);
+    nextSpawnAt = getNextSpawnDelayMs();
   }
 
   obstacles.forEach((ob) => {
@@ -226,6 +226,21 @@ function spawnObstacle() {
   const type = pickNextObstacleType();
   const obstacle = createObstacleByType(type, groundY);
   obstacles.push(obstacle);
+}
+
+function getNextSpawnDelayMs() {
+  if (score < 15) {
+    return randomRange(WORLD.obstacleSpawnEveryMs[0], WORLD.obstacleSpawnEveryMs[1]);
+  }
+
+  const tier = Math.floor(score / 15);
+  const tierMin = 500 - (tier - 1) * 50;
+  const tierMax = 1100 - (tier - 1) * 100;
+
+  const minDelay = Math.max(150, tierMin);
+  const maxDelay = Math.max(minDelay + 120, tierMax);
+
+  return randomRange(minDelay, maxDelay);
 }
 
 function makeClouds() {
